@@ -32,6 +32,26 @@ import type {
   MutationResponse,
   SyncAction,
 } from "@/lib/data/types";
+import { apiFetch } from "@/lib/auth/AuthContext";
+
+/**
+ * docs/IMPLEMENTATION_PLAN.md Phase 4, task 6: a 401 here means the session died while this app
+ * was already open (bootstrap/submit only ever run after the app's auth gate has already passed —
+ * AppEntryView/middleware.ts handle the "never had a session" case earlier, before this transport
+ * is ever used). `apiFetch` already tried one silent refresh; if it's STILL 401, the session is
+ * definitively gone, and per the contract's own §3.2 recommendation ("for auth expiry, prefer a
+ * redirect-to-login flow over an infinite retry") this hard-navigates to /login rather than
+ * letting the caller's error propagate into the mutation queue's forever-retry backoff ladder.
+ * The navigation itself is what "stops the transport cleanly" — it unmounts everything, including
+ * this SyncClient, with no separate `dispose()` call needed.
+ */
+async function fetchWithAuth(url: string, init?: RequestInit): Promise<Response> {
+  const res = await apiFetch(url, init);
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.location.href = "/login";
+  }
+  return res;
+}
 
 export interface HttpTransportOptions {
   /** Origin (or origin + path prefix) of the sync API. Defaults to same origin. */
@@ -59,7 +79,7 @@ export class HttpTransport implements SyncTransport {
 
   /** Stream the NDJSON bootstrap, collecting rows until the trailer. */
   async bootstrap(): Promise<BootstrapPayload> {
-    const res = await fetch(this.#url("/api/sync/bootstrap"), { cache: "no-store" });
+    const res = await fetchWithAuth(this.#url("/api/sync/bootstrap"), { cache: "no-store" });
     if (!res.ok || res.body === null) {
       throw new Error(`bootstrap request failed: HTTP ${res.status}`);
     }
@@ -100,7 +120,7 @@ export class HttpTransport implements SyncTransport {
 
   /** POST the merged batch; non-2xx throws so the queue retries with backoff. */
   async submit(req: MutationRequest): Promise<MutationResponse> {
-    const res = await fetch(this.#url("/api/sync/mutation"), {
+    const res = await fetchWithAuth(this.#url("/api/sync/mutation"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),

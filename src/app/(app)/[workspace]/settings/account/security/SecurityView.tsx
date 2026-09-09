@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import {
@@ -10,44 +10,22 @@ import {
   SettingsSection,
   SettingsSections,
 } from "@/components/settings/SettingsPage";
-import {
-  LOGIN_METHOD_LABEL,
-  clearSession,
-  readSession,
-  type AuthSession,
-} from "@/lib/auth/session";
+import { apiFetch, useAuth } from "@/lib/auth/AuthContext";
 import styles from "@/components/settings/settings.module.css";
 
 /**
- * Settings → Account → Security & access (research-nav-auth.md §1):
- * active sessions with revoke, passkeys, personal API keys, authorized apps.
- *
- * This build has one local session — the record login wrote to
- * `localStorage.linearAuth`. Signing out is genuinely live: it clears that
- * record and returns to /login (the docs note a real logout ends every
- * session workspace-wide).
+ * Settings → Account → Security & access (docs/IMPLEMENTATION_PLAN.md Phase 4, task 7): real
+ * sessions from GET /auth/sessions, per-row revoke via DELETE /auth/sessions/:id, "Log out all
+ * other devices" / "Log out everywhere" via POST /auth/logout-all.
  */
 
-function browserLabel(): string {
-  if (typeof navigator === "undefined") return "This device";
-  const ua = navigator.userAgent;
-  const browser = ua.includes("Firefox/")
-    ? "Firefox"
-    : ua.includes("Edg/")
-      ? "Edge"
-      : ua.includes("Chrome/")
-        ? "Chrome"
-        : ua.includes("Safari/")
-          ? "Safari"
-          : "Browser";
-  const os = ua.includes("Mac OS X")
-    ? "macOS"
-    : ua.includes("Windows")
-      ? "Windows"
-      : ua.includes("Linux")
-        ? "Linux"
-        : "Unknown OS";
-  return `${browser} on ${os}`;
+interface SessionSummary {
+  id: string;
+  deviceLabel: string;
+  ip?: string;
+  createdAt: string;
+  lastUsedAt: string;
+  isCurrent: boolean;
 }
 
 function relative(iso: string): string {
@@ -62,13 +40,66 @@ function relative(iso: string): string {
 
 export function SecurityView() {
   const router = useRouter();
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [device, setDevice] = useState("This device");
+  const { user, logout, logoutAllDevices } = useAuth();
+  const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const loadSessions = useCallback(async () => {
+    const res = await apiFetch("/auth/sessions");
+    if (!res.ok) {
+      setError("Could not load sessions.");
+      return;
+    }
+    const body = await res.json();
+    setSessions(body.data as SessionSummary[]);
+  }, []);
 
   useEffect(() => {
-    setSession(readSession());
-    setDevice(browserLabel());
-  }, []);
+    void loadSessions();
+  }, [loadSessions]);
+
+  const revoke = async (id: string) => {
+    setBusyId(id);
+    setError("");
+    try {
+      const res = await apiFetch(`/auth/sessions/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      await loadSessions();
+    } catch {
+      setError("Could not revoke that session.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const revokeOtherDevices = async () => {
+    setError("");
+    try {
+      await logoutAllDevices(true);
+      await loadSessions();
+    } catch {
+      setError("Could not log out other devices.");
+    }
+  };
+
+  const revokeEverywhere = async () => {
+    setError("");
+    try {
+      await logoutAllDevices(false);
+      router.push("/login");
+    } catch {
+      setError("Could not log out everywhere.");
+    }
+  };
+
+  const signOut = async () => {
+    await logout();
+    router.push("/login");
+  };
+
+  const otherSessions = sessions?.filter((s) => !s.isCurrent) ?? [];
+  const currentSession = sessions?.find((s) => s.isCurrent);
 
   return (
     <>
@@ -85,13 +116,13 @@ export function SecurityView() {
         >
           <SettingsCard>
             <SettingsRow
-              label={`${device} — current session`}
+              label={`${currentSession?.deviceLabel ?? "This device"} — current session`}
               description={
-                session === null
-                  ? "No local session record. Signing in from /login creates one."
-                  : `Signed in ${relative(session.loggedInAt)} with ${
-                      LOGIN_METHOD_LABEL[session.method ?? "email"]
+                currentSession !== undefined
+                  ? `Active, last used ${relative(currentSession.lastUsedAt)}${
+                      user !== null ? ` — ${user.email}` : ""
                     }`
+                  : "Loading…"
               }
               control={
                 <span className={styles.pillTag} data-tone="on">
@@ -99,36 +130,73 @@ export function SecurityView() {
                 </span>
               }
             />
+
+            {otherSessions.map((session) => (
+              <SettingsRow
+                key={session.id}
+                label={session.deviceLabel}
+                description={`Last used ${relative(session.lastUsedAt)}${
+                  session.ip !== undefined ? ` · ${session.ip}` : ""
+                }`}
+                control={
+                  <Button
+                    variant="secondary"
+                    size={32}
+                    disabled={busyId === session.id}
+                    onClick={() => void revoke(session.id)}
+                  >
+                    {busyId === session.id ? "Revoking…" : "Revoke"}
+                  </Button>
+                }
+              />
+            ))}
+
             <SettingsRow
               label="Other sessions"
-              description="Sessions on other devices are tracked by the auth server. This build has none, so there is nothing to revoke — the only session is the one above."
-              control={
-                <Button variant="secondary" size={32} disabled>
-                  Revoke all
-                </Button>
+              description={
+                sessions === null
+                  ? "Loading…"
+                  : otherSessions.length === 0
+                    ? "No other active sessions."
+                    : `${otherSessions.length} other active session${otherSessions.length === 1 ? "" : "s"}.`
               }
-            />
-            <SettingsRow
-              label="Sign out"
-              description="Ends this session and returns you to the login screen"
               control={
                 <Button
                   variant="secondary"
                   size={32}
-                  onClick={() => {
-                    // BACKEND SEAM (lib/auth/session.ts §6): POST /auth/logout
-                    // is what ends the OTHER sessions — the ones held server
-                    // side. The only session that exists here is this
-                    // browser's, and clearing it is a genuine sign-out.
-                    clearSession();
-                    router.push("/login");
-                  }}
+                  disabled={otherSessions.length === 0}
+                  onClick={() => void revokeOtherDevices()}
                 >
+                  Revoke all
+                </Button>
+              }
+            />
+
+            <SettingsRow
+              label="Log out everywhere"
+              description="Ends every session, including this one — the docs' documented meaning of a full sign-out."
+              control={
+                <Button variant="secondary" size={32} onClick={() => void revokeEverywhere()}>
+                  Log out everywhere
+                </Button>
+              }
+            />
+
+            <SettingsRow
+              label="Sign out"
+              description="Ends this session and returns you to the login screen"
+              control={
+                <Button variant="secondary" size={32} onClick={() => void signOut()}>
                   Sign out
                 </Button>
               }
             />
           </SettingsCard>
+          {error !== "" ? (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          ) : null}
         </SettingsSection>
 
         <SettingsSection
@@ -139,7 +207,7 @@ export function SecurityView() {
           <SettingsCard>
             <SettingsRow
               label="Registered passkeys"
-              description="Registering a passkey needs a single-use WebAuthn challenge that only a server can issue and then verify. Nothing on this device can stand in for that."
+              description="Registering a passkey needs a single-use WebAuthn challenge. The backend stubs this endpoint but doesn't implement WebAuthn yet."
               control={
                 <Button variant="secondary" size={32} disabled>
                   Add passkey
@@ -153,7 +221,7 @@ export function SecurityView() {
           <SettingsCard>
             <SettingsRow
               label="Personal API keys"
-              description="An API key is only meaningful to a server that can authenticate it. There is no API to issue keys against in this build."
+              description="Not available in this build."
               control={
                 <Button variant="secondary" size={32} disabled>
                   New API key
@@ -162,7 +230,7 @@ export function SecurityView() {
             />
             <SettingsRow
               label="Authorized applications"
-              description="OAuth authorizations are held by the auth server. With no server there is no grant to list or revoke."
+              description="No OAuth applications are supported in this build."
               control={
                 <Button variant="secondary" size={32} disabled>
                   Manage

@@ -65,11 +65,14 @@ offline, with zero network calls (`.env.example:3-4, 9-15`).
 
 Your job is to replace that authority with a server.
 
-> **On the mock under `src/app/api/sync/*`.** It is "dev-only" by *convention* — every one of the
-> four route files carries a `⚠️ DEV-ONLY MOCK` header, and the shipped app never calls them
-> because the default transport is `local`. But there is **no `NODE_ENV` guard**: they compile
-> into a production build and will serve anyone who requests them. Delete the routes (and
-> `src/server/syncStore.ts`) once your backend is live, or gate them.
+> **On the mock under `src/app/api/sync/*` (and `src/app/api/integrations/inbound`,
+> `src/app/api/mcp`).** Each route file carries a `⚠️ DEV-ONLY MOCK` header and is gated with
+> `if (process.env.NODE_ENV !== "production" || process.env.ALLOW_SYNC_MOCK === "1") { ... 404 ... }`
+> — they refuse to serve in a production build unless `ALLOW_SYNC_MOCK=1` is set deliberately (e.g.
+> a staging demo with no backend yet). Now that a real backend exists (`../backend`) and
+> `NEXT_PUBLIC_SYNC_TRANSPORT=http` is the default, these mock routes and `src/server/syncStore.ts`
+> are dead code in normal operation — kept only as an offline/demo fallback. They can be deleted
+> outright once you're confident no deployment still needs the fallback.
 
 ### 1.2 The single seam
 

@@ -1,0 +1,80 @@
+/*
+ * Accept-invite screen — same centered 400px column on the window-coloured
+ * ground as /login (login.module.css). Kept as its own module rather than a
+ * cross-route import, matching how every other route here owns its module.
+ */
+
+.ground {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px 24px;
+  background: var(--bg-color);
+  overflow-y: auto;
+}
+
+.column {
+  width: 400px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  animation: acceptFadeIn 0.2s ease-out both;
+}
+
+@keyframes acceptFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mark {
+  align-self: center;
+  margin-bottom: 24px;
+}
+
+.title {
+  margin: 0 0 28px;
+  font-size: var(--font-size-title2);
+  font-weight: var(--font-weight-semibold);
+  line-height: 32px;
+  letter-spacing: -0.01rem;
+  color: var(--color-text-title);
+  text-align: center;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fieldLabel {
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-base);
+}
+
+.hint {
+  font-size: var(--font-size-mini);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.submit.submit {
+  width: 100%;
+}
+
+.error {
+  font-size: var(--font-size-mini);
+  color: var(--color-red-text);
+  text-align: center;
+  min-height: 18px;
+}

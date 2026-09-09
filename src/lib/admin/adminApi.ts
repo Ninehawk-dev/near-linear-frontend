@@ -1,0 +1,116 @@
+/**
+ * Thin client for `/admin/*` and `/admin/teams/:id/transition-rules` (docs/IMPLEMENTATION_PLAN.md
+ * Phase 11). These aren't wire models — Role/Attribute/RoleAssignment/AttributeAssignment/
+ * WorkflowTransitionRule/WorkspaceMembership are all server-internal (core/authz, workflow-states,
+ * workspaces on the backend) — so unlike everything else in Settings, these screens talk to plain
+ * REST endpoints instead of the local-first sync engine's `client.queue`/`store`. Reuses
+ * AuthContext's `apiFetch` for the same 401-retry-refresh behavior every other authenticated
+ * request gets.
+ */
+
+import { apiFetch } from "@/lib/auth/AuthContext";
+
+export interface AdminAttribute {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  scope: "workspace" | "team" | "project";
+}
+
+export interface AdminRole {
+  id: string;
+  name: string;
+  description?: string;
+  isSystem: boolean;
+  attributes: { id: string; key: string }[];
+}
+
+export interface AdminMember {
+  userId: string;
+  status: "pending" | "active" | "rejected" | "removed";
+  joinedAt: string;
+  user: { email: string; displayName: string; initials: string; avatarColor: string } | null;
+}
+
+export interface AdminTransitionRule {
+  id: string;
+  teamId: string;
+  fromCategory: string;
+  toCategory: string;
+  requiredAttribute?: string;
+  requiredFields?: string[];
+}
+
+class AdminApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "AdminApiError";
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await apiFetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new AdminApiError(body?.error?.message ?? `Request failed: HTTP ${res.status}`, res.status);
+  }
+  return body.data as T;
+}
+
+export { AdminApiError };
+
+export const adminApi = {
+  listAttributes: () => request<AdminAttribute[]>("/admin/attributes"),
+  listRoles: () => request<AdminRole[]>("/admin/roles"),
+  createRole: (input: { name: string; description?: string; attributeKeys: string[] }) =>
+    request<AdminRole>("/admin/roles", { method: "POST", body: JSON.stringify(input) }),
+  updateRole: (id: string, input: { name?: string; description?: string; attributeKeys?: string[] }) =>
+    request<AdminRole>(`/admin/roles/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  deleteRole: (id: string) => request<{ deleted: boolean }>(`/admin/roles/${id}`, { method: "DELETE" }),
+  getUserRoles: (userId: string) =>
+    request<
+      { roleId: string; roleName: string; isSystem: boolean; scopeTeamId?: string; scopeProjectId?: string }[]
+    >(`/admin/users/${userId}/roles`),
+  assignUserRole: (userId: string, roleId: string, scope?: { scopeTeamId?: string; scopeProjectId?: string }) =>
+    request<{ assigned: boolean }>(`/admin/users/${userId}/roles/${roleId}`, {
+      method: "POST",
+      body: JSON.stringify(scope ?? {}),
+    }),
+  revokeUserRole: (userId: string, roleId: string, scope?: { scopeTeamId?: string; scopeProjectId?: string }) => {
+    const query = new URLSearchParams(scope as Record<string, string>).toString();
+    return request<{ revoked: boolean }>(
+      `/admin/users/${userId}/roles/${roleId}${query ? `?${query}` : ""}`,
+      { method: "DELETE" },
+    );
+  },
+
+  listPendingMembers: (status: "pending" | "active" | "rejected" | "removed" = "pending") =>
+    request<AdminMember[]>(`/admin/members?status=${status}`),
+  approveMember: (userId: string, role?: "admin" | "member" | "guest") =>
+    request<{ userId: string; status: string; role: string }>(`/admin/members/${userId}/approve`, {
+      method: "POST",
+      body: JSON.stringify(role ? { role } : {}),
+    }),
+  rejectMember: (userId: string) =>
+    request<{ userId: string; status: string }>(`/admin/members/${userId}/reject`, { method: "POST" }),
+
+  listTransitionRules: (teamId: string) =>
+    request<AdminTransitionRule[]>(`/admin/teams/${teamId}/transition-rules`),
+  createTransitionRule: (
+    teamId: string,
+    input: { fromCategory: string; toCategory: string; requiredAttribute?: string; requiredFields?: string[] },
+  ) =>
+    request<AdminTransitionRule>(`/admin/teams/${teamId}/transition-rules`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  deleteTransitionRule: (teamId: string, ruleId: string) =>
+    request<{ deleted: boolean }>(`/admin/teams/${teamId}/transition-rules/${ruleId}`, { method: "DELETE" }),
+};

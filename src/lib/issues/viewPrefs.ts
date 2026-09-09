@@ -17,8 +17,26 @@ import { toJS } from "mobx";
 import { useStore, useSyncClient } from "@/lib/data/DataProvider";
 import type { ViewPreferenceData } from "@/lib/data/types";
 
-/** Fixture identity of the signed-in user (seed data — auth comes later). */
-export const CURRENT_USER_ID = "u-yk";
+/**
+ * The signed-in user's id. Defaults to the demo fixture identity so `?demo=1`
+ * and any code that runs before auth resolves keep working unchanged.
+ *
+ * This is a live `let`, not a `const`: ES module imports of a `let` binding
+ * are live references, so every one of the ~36 call sites across the app
+ * that does `import { CURRENT_USER_ID } from "@/lib/issues/viewPrefs"` picks
+ * up the real value the moment `AuthContext` calls `setCurrentUserId` after
+ * a successful login/`/auth/me`, with zero changes to those call sites.
+ * `AuthContext` is the only caller of the setter (docs/IMPLEMENTATION_PLAN.md
+ * Phase 4, task 5 — "the single highest-value change") — threading a real
+ * prop/context value through all 36 files individually was judged not worth
+ * the blast radius for what is, underneath, a single global identity swap.
+ */
+// eslint-disable-next-line prefer-const -- reassigned by setCurrentUserId below
+export let CURRENT_USER_ID = "u-yk";
+
+export function setCurrentUserId(id: string): void {
+  CURRENT_USER_ID = id;
+}
 
 /** The tunable half of a ViewPreference row (identity fields excluded). */
 export type ViewPrefConfig = Omit<ViewPreferenceData, "id" | "userId" | "viewKey">;

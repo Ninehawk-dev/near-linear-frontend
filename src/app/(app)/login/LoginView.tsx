@@ -5,66 +5,45 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
-import { writeSession, type LoginMethod } from "@/lib/auth/session";
+import { AuthApiError, useAuth } from "@/lib/auth/AuthContext";
 import {
   ArrowLeftGlyph,
   MailGlyph,
   PasskeyGlyph,
   ProductMark,
-  ProviderGlyph,
   ShieldGlyph,
 } from "./glyphs";
 import styles from "./login.module.css";
 
 /**
- * Login (MASTER_PROMPT §17.1 + research-nav-auth.md §1 — DOCUMENTED methods).
- *
- * Three states: the method list → the email form → the "Enter code" form.
- * There is no auth server in this build; every path resolves locally through
- * src/lib/auth/session.ts, which carries the backend seams.
- *
- * The three federated methods (Google, passkey, SAML) cannot be completed
- * honestly without an identity provider, so each one opens a dialog that
- * names the exact handshake it would run, then offers to continue into the
- * workspace as the seeded user. No button is dead and nothing pretends a
- * provider answered.
+ * Login (docs/IMPLEMENTATION_PLAN.md Phases 3b/4) — real email + password against the backend,
+ * via AuthContext. Google OAuth is dropped entirely (not deferred, per explicit direction);
+ * passkey and SAML are shown as honest not-yet-available explainers, matching the backend's `501`
+ * stubs — no button here pretends a provider answered.
  */
 
-type Stage = "methods" | "email" | "code";
+type Stage = "methods" | "auth";
+type AuthMode = "login" | "signup";
 
-const CODE_LENGTH = 6;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /* ================================================================
- * Identity-provider explainer (Google / passkey / SAML)
+ * Identity-provider explainer (passkey / SAML — not implemented)
  * ================================================================ */
 
 interface ProviderSeam {
-  method: Exclude<LoginMethod, "email">;
+  key: "passkey" | "saml";
   title: string;
-  /** The handshake, in the user's words. */
   summary: string;
-  /** The request sequence a real deployment runs — shown verbatim. */
   steps: string[];
 }
 
-const PROVIDER_SEAMS: Record<Exclude<LoginMethod, "email">, ProviderSeam> = {
-  google: {
-    method: "google",
-    title: "Connect your identity provider",
-    summary:
-      "Continuing with Google hands the browser to Google's consent screen and trusts the code it sends back. That exchange needs a registered OAuth client and a server that holds its secret — neither exists in this build.",
-    steps: [
-      "Redirect to accounts.google.com with the workspace client_id and a PKCE challenge",
-      "Google returns an authorization code to /auth/google/callback",
-      "The server exchanges the code for tokens and sets an httpOnly session cookie",
-    ],
-  },
+const PROVIDER_SEAMS: Record<ProviderSeam["key"], ProviderSeam> = {
   passkey: {
-    method: "passkey",
-    title: "Connect your identity provider",
+    key: "passkey",
+    title: "Passkey sign-in",
     summary:
-      "A passkey proves you hold a private key stored by this device. The proof is only meaningful against a challenge the server generated and remembers, so passkey sign-in cannot be completed locally.",
+      "A passkey proves you hold a private key stored by this device. The proof is only meaningful against a challenge the server generated and remembers — the backend has this endpoint stubbed (POST /auth/passkey/challenge, /auth/passkey/verify) but doesn't implement WebAuthn yet.",
     steps: [
       "GET /auth/passkey/challenge for a fresh, single-use challenge",
       "navigator.credentials.get() signs it with the device passkey",
@@ -72,10 +51,10 @@ const PROVIDER_SEAMS: Record<Exclude<LoginMethod, "email">, ProviderSeam> = {
     ],
   },
   saml: {
-    method: "saml",
-    title: "Connect your identity provider",
+    key: "saml",
+    title: "SAML single sign-on",
     summary:
-      "SAML single sign-on sends you to your organisation's own identity provider and trusts the signed assertion it returns. Verifying that signature needs the IdP metadata a workspace admin uploads.",
+      "SAML SSO sends you to your organization's own identity provider and trusts the signed assertion it returns. The backend has this endpoint stubbed (GET /auth/saml) but doesn't implement a SAML service provider yet.",
     steps: [
       "Look the email domain up in the workspace's configured SAML connections",
       "Redirect to the IdP's SSO URL with a signed AuthnRequest",
@@ -87,11 +66,9 @@ const PROVIDER_SEAMS: Record<Exclude<LoginMethod, "email">, ProviderSeam> = {
 function ProviderDialog({
   seam,
   onClose,
-  onContinue,
 }: {
   seam: ProviderSeam | null;
   onClose: () => void;
-  onContinue: (method: Exclude<LoginMethod, "email">) => void;
 }) {
   return (
     <Dialog
@@ -100,38 +77,23 @@ function ProviderDialog({
         if (!open) onClose();
       }}
       width={460}
-      label={seam?.title ?? "Connect your identity provider"}
+      label={seam?.title ?? "Not available"}
     >
       {seam === null ? null : (
         <div className={styles.providerDialog}>
           <h2 className={styles.providerTitle}>{seam.title}</h2>
           <p className={styles.providerBody}>{seam.summary}</p>
 
-          <h3 className={styles.providerStepsTitle}>
-            What a connected workspace would do
-          </h3>
+          <h3 className={styles.providerStepsTitle}>What a connected backend would do</h3>
           <ol className={styles.providerSteps}>
             {seam.steps.map((step) => (
               <li key={step}>{step}</li>
             ))}
           </ol>
 
-          <p className={styles.providerNote}>
-            Continue below to open the workspace as the seeded account. Your
-            session is recorded locally and Settings → Security will show it as
-            a {seam.method === "saml" ? "SAML SSO" : seam.method} sign-in.
-          </p>
-
           <div className={styles.providerActions}>
-            <Button size={32} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size={32}
-              onClick={() => onContinue(seam.method)}
-            >
-              Continue to workspace
+            <Button variant="primary" size={32} onClick={onClose}>
+              Close
             </Button>
           </div>
         </div>
@@ -141,35 +103,29 @@ function ProviderDialog({
 }
 
 /* ================================================================
- * Privacy / Terms — real content, not a dead anchor
+ * Privacy / Terms
  * ================================================================ */
 
 const LEGAL: Record<"privacy" | "terms", { title: string; paragraphs: string[] }> = {
   privacy: {
     title: "Privacy",
     paragraphs: [
-      "This is a local-first reconstruction. Every issue, project, comment and setting you create lives in this browser — IndexedDB for the workspace data, localStorage for the session and personal preferences.",
-      "Nothing is transmitted anywhere. There is no analytics script, no error reporter and no auth server; the sign-in screen resolves locally and records only which method you picked and when.",
-      "Clearing this site's data removes everything, permanently and immediately. Opening the app in a different browser or profile gives you a fresh copy of the seed workspace.",
+      "Signing in sends your email and password to this app's backend over an encrypted connection. Your password is hashed (bcrypt) before storage — the plaintext is never kept.",
+      "The backend issues an httpOnly session cookie your browser cannot read directly; it's what keeps you signed in. Workspace data (issues, projects, comments, settings) lives in this browser's IndexedDB.",
+      "Signing out from Settings → Security ends that session server-side; \"Log out all devices\" ends every session tied to your account.",
     ],
   },
   terms: {
     title: "Terms",
     paragraphs: [
       "This build is a study reconstruction of an issue tracker's interface, made for evaluating layout, interaction and keyboard behaviour. It is not affiliated with, endorsed by, or connected to any company whose product it resembles.",
-      "It is provided as-is, with no warranty and no availability guarantee. Because all data is stored in your browser, treat it as scratch space — do not keep anything here you cannot afford to lose.",
+      "It is provided as-is, with no warranty and no availability guarantee.",
       "Every name, avatar and issue in the seed workspace is fictional sample content.",
     ],
   },
 };
 
-function LegalDialog({
-  page,
-  onClose,
-}: {
-  page: "privacy" | "terms" | null;
-  onClose: () => void;
-}) {
+function LegalDialog({ page, onClose }: { page: "privacy" | "terms" | null; onClose: () => void }) {
   const content = page === null ? null : LEGAL[page];
   return (
     <Dialog
@@ -201,128 +157,62 @@ function LegalDialog({
 
 export function LoginView() {
   const router = useRouter();
+  const { login, signup } = useAuth();
   const [stage, setStage] = useState<Stage>("methods");
+  const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState<string[]>(() => Array<string>(CODE_LENGTH).fill(""));
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const [resentAt, setResentAt] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [provider, setProvider] = useState<ProviderSeam | null>(null);
   const [legal, setLegal] = useState<"privacy" | "terms" | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
-  const codeRefs = useRef<(HTMLInputElement | null)[]>([]);
-
-  /**
-   * Every successful method lands here. Where to go next depends on what this
-   * browser already has (a workspace? none at all?), which only `/app` can
-   * answer — see src/app/(app)/app/AppEntryView.tsx. Nothing here may assume a
-   * workspace exists.
-   */
-  const completeLogin = useCallback(
-    (method: LoginMethod, address?: string) => {
-      writeSession(method, address);
-      router.push("/app");
-    },
-    [router],
-  );
 
   useEffect(() => {
-    if (stage === "email") emailRef.current?.focus();
-    if (stage === "code") codeRefs.current[0]?.focus();
+    if (stage === "auth") emailRef.current?.focus();
   }, [stage]);
 
-  const submitEmail = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!EMAIL_PATTERN.test(email.trim())) {
-      setError("Enter a valid email address.");
-      return;
-    }
-    setError("");
-    // BACKEND SEAM (session.ts §1): POST /auth/email → the server mails the
-    // magic link + one-time code. Delivering mail is the only server-only
-    // part of this step; everything after it is real UI below.
-    setCode(Array<string>(CODE_LENGTH).fill(""));
-    setStage("code");
-  };
-
-  const setDigit = (index: number, value: string) => {
-    setCode((prev) => {
-      const next = prev.slice();
-      next[index] = value;
-      return next;
-    });
-  };
-
-  const onDigitChange = (index: number, raw: string) => {
-    let digits = raw.replace(/\D/g, "");
-    const current = code[index] ?? "";
-    // Typing into a filled box appends — drop the character already stored.
-    if (digits.length > 1 && current !== "" && digits.startsWith(current)) {
-      digits = digits.slice(1);
-    }
-    if (digits === "") {
-      setDigit(index, "");
-      return;
-    }
-    // Typing or pasting: spread the characters across the remaining boxes.
-    setCode((prev) => {
-      const next = prev.slice();
-      for (let i = 0; i < digits.length && index + i < CODE_LENGTH; i++) {
-        next[index + i] = digits[i] ?? "";
+  const submit = useCallback(
+    async (event: React.FormEvent) => {
+      event.preventDefault();
+      if (!EMAIL_PATTERN.test(email.trim())) {
+        setError("Enter a valid email address.");
+        return;
       }
-      return next;
-    });
-    setError("");
-    const landed = Math.min(index + digits.length, CODE_LENGTH - 1);
-    codeRefs.current[landed]?.focus();
-  };
-
-  const onDigitKeyDown = (index: number, event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Backspace" && (code[index] ?? "") === "" && index > 0) {
-      event.preventDefault();
-      setDigit(index - 1, "");
-      codeRefs.current[index - 1]?.focus();
-    }
-    if (event.key === "ArrowLeft" && index > 0) {
-      event.preventDefault();
-      codeRefs.current[index - 1]?.focus();
-    }
-    if (event.key === "ArrowRight" && index < CODE_LENGTH - 1) {
-      event.preventDefault();
-      codeRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const onCodePaste = (index: number, event: React.ClipboardEvent<HTMLInputElement>) => {
-    const pasted = event.clipboardData.getData("text").replace(/\D/g, "");
-    if (pasted === "") return;
-    event.preventDefault();
-    onDigitChange(index, pasted);
-  };
-
-  const submitCode = (event: React.FormEvent) => {
-    event.preventDefault();
-    const value = code.join("");
-    if (value.length !== CODE_LENGTH) {
-      setError(`Enter all ${CODE_LENGTH} digits.`);
-      return;
-    }
-    // BACKEND SEAM (session.ts §2): POST /auth/email/verify is what rejects a
-    // wrong code — the code was never generated here, so there is nothing
-    // local to compare against and any six digits continue (said so below).
-    completeLogin("email", email.trim());
-  };
+      if (password.length < 8) {
+        setError("Password must be at least 8 characters.");
+        return;
+      }
+      setError("");
+      setSubmitting(true);
+      try {
+        if (mode === "login") {
+          await login(email.trim(), password);
+        } else {
+          await signup(email.trim(), password, name.trim() || undefined);
+        }
+        router.push("/app");
+      } catch (err) {
+        setError(
+          err instanceof AuthApiError
+            ? err.message
+            : "Something went wrong. Please try again.",
+        );
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [email, password, name, mode, login, signup, router],
+  );
 
   const backToMethods = () => {
     setStage("methods");
     setError("");
-    setResentAt(null);
   };
 
   return (
     <div className={styles.ground}>
-      {/* Skip-link target. `/login` renders outside AppShell, which is where
-          the app's #skip-nav lives — without one here the layout's "Skip to
-          content" link had nothing to jump to on this route. */}
       <div id="skip-nav" tabIndex={-1} />
       <div className={styles.column}>
         <span className={styles.mark}>
@@ -334,14 +224,12 @@ export function LoginView() {
             <h1 className={styles.title}>Log in to your workspace</h1>
             <div className={styles.methods}>
               <MethodButton
-                glyph={<ProviderGlyph />}
-                label="Continue with Google"
-                onClick={() => setProvider(PROVIDER_SEAMS.google)}
-              />
-              <MethodButton
                 glyph={<MailGlyph />}
                 label="Continue with Email"
-                onClick={() => setStage("email")}
+                onClick={() => {
+                  setMode("login");
+                  setStage("auth");
+                }}
               />
               <MethodButton
                 glyph={<PasskeyGlyph />}
@@ -354,17 +242,15 @@ export function LoginView() {
                 onClick={() => setProvider(PROVIDER_SEAMS.saml)}
               />
             </div>
-            <p className={styles.seam} style={{ marginTop: 20 }}>
-              Demo build — no authentication server is connected. Every method
-              explains what it would do, then opens the seeded workspace.
-            </p>
           </>
         ) : null}
 
-        {stage === "email" ? (
+        {stage === "auth" ? (
           <>
-            <h1 className={styles.title}>Log in with email</h1>
-            <form className={styles.form} onSubmit={submitEmail} noValidate>
+            <h1 className={styles.title}>
+              {mode === "login" ? "Log in with email" : "Create your account"}
+            </h1>
+            <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
               <label className={styles.fieldLabel} htmlFor="login-email">
                 Email address
               </label>
@@ -381,6 +267,40 @@ export function LoginView() {
                   setError("");
                 }}
               />
+
+              {mode === "signup" ? (
+                <>
+                  <label className={styles.fieldLabel} htmlFor="login-name">
+                    Name (optional)
+                  </label>
+                  <Input
+                    id="login-name"
+                    type="text"
+                    name="name"
+                    autoComplete="name"
+                    placeholder="Your name"
+                    value={name}
+                    onChange={(e) => setName(e.currentTarget.value)}
+                  />
+                </>
+              ) : null}
+
+              <label className={styles.fieldLabel} htmlFor="login-password">
+                Password
+              </label>
+              <Input
+                id="login-password"
+                type="password"
+                name="password"
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.currentTarget.value);
+                  setError("");
+                }}
+              />
+
               <p className={styles.error} role="alert">
                 {error}
               </p>
@@ -389,66 +309,19 @@ export function LoginView() {
                 variant="primary"
                 size={44}
                 className={styles.submit}
+                disabled={submitting}
               >
-                Continue
+                {submitting
+                  ? mode === "login"
+                    ? "Logging in…"
+                    : "Creating account…"
+                  : mode === "login"
+                    ? "Log in"
+                    : "Create account"}
               </Button>
             </form>
             <div className={styles.actions}>
               <button type="button" className={styles.linkButton} onClick={backToMethods}>
-                <ArrowLeftGlyph size={14} />
-                Back
-              </button>
-            </div>
-          </>
-        ) : null}
-
-        {stage === "code" ? (
-          <>
-            <h1 className={styles.title}>Enter code</h1>
-            <form className={styles.form} onSubmit={submitCode}>
-              <p className={styles.hint}>
-                We sent a login code to{" "}
-                <span className={styles.hintStrong}>{email.trim()}</span>. Paste it
-                below, or open the link in the email.
-              </p>
-              <div
-                className={styles.codeRow}
-                role="group"
-                aria-label={`Login code, ${CODE_LENGTH} digits`}
-              >
-                {code.map((digit, index) => (
-                  <Input
-                    key={index}
-                    ref={(el) => {
-                      codeRefs.current[index] = el;
-                    }}
-                    className={styles.codeInput}
-                    aria-label={`Digit ${index + 1} of ${CODE_LENGTH}`}
-                    inputMode="numeric"
-                    autoComplete={index === 0 ? "one-time-code" : "off"}
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => onDigitChange(index, e.currentTarget.value)}
-                    onKeyDown={(e) => onDigitKeyDown(index, e)}
-                    onPaste={(e) => onCodePaste(index, e)}
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                ))}
-              </div>
-              <p className={styles.error} role="alert">
-                {error}
-              </p>
-              <Button
-                type="submit"
-                variant="primary"
-                size={44}
-                className={styles.submit}
-              >
-                Continue
-              </Button>
-            </form>
-            <div className={styles.actions}>
-              <button type="button" className={styles.linkButton} onClick={() => setStage("email")}>
                 <ArrowLeftGlyph size={14} />
                 Back
               </button>
@@ -457,50 +330,27 @@ export function LoginView() {
                 type="button"
                 className={styles.linkButton}
                 onClick={() => {
-                  // BACKEND SEAM (session.ts §1): re-POST /auth/email. With no
-                  // mail server the honest feedback is the live region below,
-                  // which says a new code was requested and that any six
-                  // digits continue.
-                  setResentAt(Date.now());
+                  setMode((m) => (m === "login" ? "signup" : "login"));
+                  setError("");
                 }}
               >
-                Resend
+                {mode === "login" ? "Create an account" : "Already have an account? Log in"}
               </button>
             </div>
-            <p className={styles.seam} style={{ marginTop: 12 }} aria-live="polite">
-              {resentAt === null
-                ? "No mail server is connected — any 6 digits will continue."
-                : "Code re-sent. Any 6 digits will continue in this demo build."}
-            </p>
           </>
         ) : null}
       </div>
 
       <footer className={styles.footer}>
-        <button
-          type="button"
-          className={styles.footerLink}
-          onClick={() => setLegal("privacy")}
-        >
+        <button type="button" className={styles.footerLink} onClick={() => setLegal("privacy")}>
           Privacy
         </button>
-        <button
-          type="button"
-          className={styles.footerLink}
-          onClick={() => setLegal("terms")}
-        >
+        <button type="button" className={styles.footerLink} onClick={() => setLegal("terms")}>
           Terms
         </button>
       </footer>
 
-      <ProviderDialog
-        seam={provider}
-        onClose={() => setProvider(null)}
-        onContinue={(method) => {
-          setProvider(null);
-          completeLogin(method);
-        }}
-      />
+      <ProviderDialog seam={provider} onClose={() => setProvider(null)} />
       <LegalDialog page={legal} onClose={() => setLegal(null)} />
     </div>
   );

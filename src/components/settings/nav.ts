@@ -14,6 +14,8 @@ export interface SettingsNavItem {
   path: string;
   label: string;
   glyph: GlyphName;
+  /** Phase 11, task 10 — client-side visibility gate; the server-side authorize() check is what actually matters. */
+  requires?: string;
 }
 
 export interface SettingsNavGroup {
@@ -63,6 +65,13 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
       { path: "asks", label: "Asks", glyph: "ask" },
       { path: "emojis", label: "Emojis", glyph: "emoji" },
       { path: "integrations", label: "Integrations", glyph: "integration" },
+    ],
+  },
+  {
+    title: "Admin",
+    items: [
+      { path: "admin/roles", label: "Roles & Permissions", glyph: "security", requires: "admin:roles:manage" },
+      { path: "admin/workflow-rules", label: "Workflow Rules", glyph: "status", requires: "admin:roles:manage" },
     ],
   },
 ];

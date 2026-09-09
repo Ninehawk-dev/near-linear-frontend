@@ -585,6 +585,11 @@
   color: var(--color-text-muted);
 }
 
+.error {
+  font-size: var(--font-size-mini);
+  color: var(--color-red-text);
+}
+
 .textarea {
   width: 100%;
   min-height: 120px;

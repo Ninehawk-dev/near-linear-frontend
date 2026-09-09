@@ -61,7 +61,9 @@
   box-shadow: var(--shadow-medium);
   padding: 4px;
   min-width: var(--radix-select-trigger-width, 180px);
-  z-index: var(--z-overlay);
+  /* Must clear a Dialog's own content (--z-overlay-2), not just its backdrop (--z-overlay) —
+     Select is routinely opened from inside a Dialog (e.g. Invite people's Role field). */
+  z-index: var(--z-overlay-2);
   outline: none;
   max-height: var(--radix-select-content-available-height, 80vh);
   overflow-y: auto;

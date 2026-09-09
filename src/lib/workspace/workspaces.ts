@@ -27,7 +27,7 @@ import type {
   UserSettingsData,
   WorkspaceData,
 } from "@/lib/data/types";
-import { readSession } from "@/lib/auth/session";
+import { getAuthSnapshot } from "@/lib/auth/AuthContext";
 import { CURRENT_USER_ID } from "@/lib/issues/viewPrefs";
 import { initialsFor } from "@/lib/auth/profile";
 import {
@@ -57,7 +57,7 @@ export interface ProvisionedWorkspace extends WorkspaceRef {
 
 /** The signed-in identity, defaulted from the login email when there is one. */
 function currentUserRow(): UserData {
-  const email = readSession()?.email ?? "";
+  const email = getAuthSnapshot()?.email ?? "";
   const handle = email.includes("@") ? (email.split("@")[0] ?? "") : "";
   const name = handle !== "" ? handle : "You";
   return {

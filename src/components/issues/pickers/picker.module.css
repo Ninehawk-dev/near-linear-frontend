@@ -20,7 +20,9 @@
   border-radius: 8px;
   box-shadow: var(--shadow-medium);
   overflow: hidden;
-  z-index: var(--z-overlay);
+  /* Must clear a Dialog's own content (--z-overlay-2), not just its backdrop (--z-overlay) —
+     these property pickers are routinely opened from inside a Dialog (e.g. Create Issue). */
+  z-index: var(--z-overlay-2);
   outline: none;
   max-height: var(--radix-popover-content-available-height, 80vh);
 }

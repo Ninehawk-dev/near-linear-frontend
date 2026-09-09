@@ -27,7 +27,9 @@
   box-shadow: var(--shadow-medium);
   padding: 4px;
   min-width: 180px;
-  z-index: var(--z-overlay);
+  /* Must clear a Dialog's own content (--z-overlay-2), not just its backdrop (--z-overlay) —
+     this menu is routinely opened from inside a Dialog. */
+  z-index: var(--z-overlay-2);
   outline: none;
   max-height: var(
     --radix-dropdown-menu-content-available-height,

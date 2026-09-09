@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 import { Button } from "@/components/ui/Button";
 import {
@@ -11,51 +10,33 @@ import {
   SettingsSections,
 } from "@/components/settings/SettingsPage";
 import { useStore } from "@/lib/data/DataProvider";
-import { CURRENT_USER_ID } from "@/lib/issues/viewPrefs";
-import { readSession, type LoginMethod } from "@/lib/auth/session";
+import { useAuth } from "@/lib/auth/AuthContext";
 import styles from "@/components/settings/settings.module.css";
 
 /**
- * Settings → Account → Connected accounts. The method that produced the
- * current session (recorded by /login in `localStorage.linearAuth`) shows as
- * connected; the rest need a real identity provider, so their actions are
- * disabled rather than faked.
+ * Settings → Account → Connected accounts. Email + password
+ * (docs/IMPLEMENTATION_PLAN.md Phase 3b) is the only real login method — no
+ * OAuth provider is wired up (dropped, not deferred, per explicit direction).
+ * Passkey/SAML stay listed as not-yet-available, matching the backend's
+ * `501` stubs, rather than pretending they don't exist.
  */
 
-const METHODS: { key: LoginMethod; label: string; description: string }[] = [
-  {
-    key: "google",
-    label: "Google",
-    description: "Sign in with any Gmail or Google Workspace address",
-  },
-  {
-    key: "email",
-    label: "Email",
-    description: "A login link and numeric code sent to your inbox",
-  },
+const UNAVAILABLE_METHODS = [
   {
     key: "passkey",
     label: "Passkey",
-    description: "Passwordless sign-in — managed under Security & access",
+    description: "Passwordless sign-in — not available in this build",
   },
   {
     key: "saml",
     label: "SAML SSO",
-    description: "Sign in through your organization's identity provider",
+    description: "Sign in through your organization's identity provider — not available in this build",
   },
-];
+] as const;
 
 export const ConnectionsView = observer(function ConnectionsView() {
   const store = useStore();
-  const user = store.get("User", CURRENT_USER_ID);
-  const [active, setActive] = useState<LoginMethod | null>(null);
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-
-  useEffect(() => {
-    const session = readSession();
-    setActive(session?.method ?? null);
-    setSessionEmail(session?.email ?? null);
-  }, []);
+  const { user: authUser } = useAuth();
 
   return (
     <>
@@ -71,33 +52,27 @@ export const ConnectionsView = observer(function ConnectionsView() {
           description="Your email is the unique identifier across every workspace you belong to."
         >
           <SettingsCard>
-            {METHODS.map((method) => {
-              const connected = active === method.key;
-              return (
-                <SettingsRow
-                  key={method.key}
-                  label={method.label}
-                  description={
-                    connected && method.key === "email" && sessionEmail !== null
-                      ? `Connected as ${sessionEmail}`
-                      : connected
-                        ? `Used for the current session — ${user?.email ?? ""}`
-                        : method.description
-                  }
-                  control={
-                    connected ? (
-                      <span className={styles.pillTag} data-tone="on">
-                        Connected
-                      </span>
-                    ) : (
-                      <Button variant="secondary" size={32} disabled>
-                        Connect
-                      </Button>
-                    )
-                  }
-                />
-              );
-            })}
+            <SettingsRow
+              label="Email + password"
+              description={authUser !== null ? `Signed in as ${authUser.email}` : "Email"}
+              control={
+                <span className={styles.pillTag} data-tone="on">
+                  Connected
+                </span>
+              }
+            />
+            {UNAVAILABLE_METHODS.map((method) => (
+              <SettingsRow
+                key={method.key}
+                label={method.label}
+                description={method.description}
+                control={
+                  <Button variant="secondary" size={32} disabled>
+                    Connect
+                  </Button>
+                }
+              />
+            ))}
           </SettingsCard>
         </SettingsSection>
 

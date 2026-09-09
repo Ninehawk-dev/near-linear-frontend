@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { observer } from "mobx-react-lite";
 import { Icon } from "@/components/icons/Icon";
 import { Input } from "@/components/ui/Input";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { useStore } from "@/lib/data/DataProvider";
 import { SettingsGlyph } from "./glyphs";
 import { SETTINGS_NAV, backToAppHref, settingsHref } from "./nav";
@@ -24,6 +25,7 @@ export const SettingsSidebar = observer(function SettingsSidebar({
 }) {
   const pathname = usePathname();
   const store = useStore();
+  const { can } = useAuth();
   const [query, setQuery] = useState("");
 
   const teams = store
@@ -37,11 +39,13 @@ export const SettingsSidebar = observer(function SettingsSidebar({
     const staticGroups = SETTINGS_NAV.map((group) => ({
       title: group.title,
       items: group.items.filter(
-        (item) => needle === "" || item.label.toLowerCase().includes(needle),
+        (item) =>
+          (item.requires === undefined || can(item.requires)) &&
+          (needle === "" || item.label.toLowerCase().includes(needle)),
       ),
     }));
     return staticGroups.filter((group) => group.items.length > 0);
-  }, [needle]);
+  }, [needle, can]);
 
   const teamItems = teams.filter(
     (team) => needle === "" || team.name.toLowerCase().includes(needle),

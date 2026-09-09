@@ -23,7 +23,7 @@
 
 import { SyncClient } from "@/lib/data/SyncClient";
 import { DEMO_WORKSPACE, buildFixtures } from "@/lib/data/fixtures";
-import { AUTH_STORAGE_KEY, ONBOARDING_STORAGE_KEY } from "@/lib/auth/session";
+import { ONBOARDING_STORAGE_KEY } from "@/lib/auth/session";
 import { CURRENT_USER_ID } from "@/lib/issues/viewPrefs";
 import type { AnyModelData, ModelName } from "@/lib/data/types";
 import {
@@ -113,8 +113,11 @@ export async function provisionDemoWorkspace(): Promise<string> {
 
 /**
  * "Reset workspace": wipe this workspace's IndexedDB database (rows, sync
- * bookkeeping and the durable transaction queue) and forget the local session
- * + workspace index, so the next entry starts onboarding from scratch.
+ * bookkeeping and the durable transaction queue) and forget the onboarding
+ * progress + workspace index, so the next entry starts onboarding from
+ * scratch. This resets LOCAL data only — it does not sign out of the real
+ * backend session (docs/IMPLEMENTATION_PLAN.md Phase 4); that's a separate,
+ * deliberate action from Settings -> Security's "Sign out".
  *
  * `Persistence.wipe()` clears the stores in place rather than deleting the
  * database, so it can never be blocked by another tab holding a connection.
@@ -124,7 +127,6 @@ export async function resetWorkspace(client: SyncClient): Promise<void> {
   clearWorkspaceRegistry();
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.removeItem(AUTH_STORAGE_KEY);
       window.localStorage.removeItem(ONBOARDING_STORAGE_KEY);
     } catch {
       /* private mode — nothing was persisted to begin with */

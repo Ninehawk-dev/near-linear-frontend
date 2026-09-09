@@ -3,40 +3,54 @@
 /**
  * Resolves where "open the app" actually goes, in this browser, right now:
  *
- *   ?demo=1        → provision/open the demo workspace and land in it
- *   no session     → /login
- *   no workspace   → /onboarding/workspace  (genuine first run)
- *   otherwise      → /<active slug>/agent
+ *   ?demo=1              → provision/open the demo workspace and land in it
+ *   no session           → /login
+ *   membership pending   → waiting-for-approval screen (Phase 11, task 3)
+ *   membership rejected  → rejected screen
+ *   no workspace         → /onboarding/workspace  (genuine first run)
+ *   otherwise            → /<active slug>/agent
  *
- * All four answers depend on localStorage + IndexedDB, so none of them can be
- * decided on the server — hence a client view behind a static route. The boot
- * splash from the root layout is still on screen while this runs, so the user
- * sees the normal "Loading…" frame rather than a flash of empty page.
+ * Most of these answers depend on localStorage + IndexedDB, so none of them
+ * can be decided on the server — hence a client view behind a static route.
+ * The boot splash from the root layout is still on screen while this runs, so
+ * the user sees the normal "Loading…" frame rather than a flash of empty page.
  */
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { readSession } from "@/lib/auth/session";
+import { Button } from "@/components/ui/Button";
+import { ProductMark } from "../login/glyphs";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { demoRequested, provisionDemoWorkspace } from "@/lib/data/demo";
 import { readActiveWorkspace } from "@/lib/workspace/active";
 import styles from "./appentry.module.css";
 
 export function AppEntryView() {
   const router = useRouter();
+  const { status, membershipStatus, logout } = useAuth();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    // `?demo=1` deliberately bypasses real auth entirely — the standalone demo
+    // experience never touches the backend. Everything else waits for
+    // AuthContext's initial GET /auth/me to resolve before deciding.
+    const isDemo = demoRequested(window.location.search);
+    if (!isDemo && status === "loading") return;
+    // A pending/rejected membership renders its own screen below rather than
+    // redirecting anywhere — see the render branch.
+    if (!isDemo && status === "authenticated" && membershipStatus !== "active" && membershipStatus !== null) {
+      return;
+    }
+
     let cancelled = false;
 
     const go = async (): Promise<void> => {
-      // Reading location here (rather than useSearchParams) keeps this route
-      // statically renderable — no Suspense boundary required.
-      if (demoRequested(window.location.search)) {
+      if (isDemo) {
         const slug = await provisionDemoWorkspace();
         if (!cancelled) router.replace(`/${slug}/agent`);
         return;
       }
-      if (readSession() === null) {
+      if (status === "unauthenticated") {
         router.replace("/login");
         return;
       }
@@ -51,7 +65,14 @@ export function AppEntryView() {
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, status, membershipStatus]);
+
+  if (status === "authenticated" && membershipStatus === "pending") {
+    return <MembershipNotice mode="pending" onLogout={() => void logout()} />;
+  }
+  if (status === "authenticated" && (membershipStatus === "rejected" || membershipStatus === "removed")) {
+    return <MembershipNotice mode="rejected" onLogout={() => void logout()} />;
+  }
 
   return (
     <main className={styles.root}>
@@ -62,6 +83,42 @@ export function AppEntryView() {
           ? "This browser blocked local storage, so the workspace could not be opened."
           : "Opening your workspace…"}
       </p>
+    </main>
+  );
+}
+
+const MEMBERSHIP_COPY = {
+  pending: {
+    title: "Waiting for approval",
+    body: "An admin needs to approve your membership before you can open this workspace. You'll be able to get in as soon as that happens — no need to sign up again.",
+  },
+  rejected: {
+    title: "Access not granted",
+    body: "An admin didn't approve your membership in this workspace. If you think that's a mistake, reach out to whoever invited you.",
+  },
+} as const;
+
+function MembershipNotice({
+  mode,
+  onLogout,
+}: {
+  mode: keyof typeof MEMBERSHIP_COPY;
+  onLogout: () => void;
+}) {
+  const copy = MEMBERSHIP_COPY[mode];
+  return (
+    <main className={styles.root}>
+      <div id="skip-nav" tabIndex={-1} />
+      <div className={styles.noticeColumn}>
+        <span className={styles.noticeMark}>
+          <ProductMark size={32} />
+        </span>
+        <h1 className={styles.noticeTitle}>{copy.title}</h1>
+        <p className={styles.noticeBody}>{copy.body}</p>
+        <Button variant="secondary" size={32} onClick={onLogout}>
+          Log out
+        </Button>
+      </div>
     </main>
   );
 }

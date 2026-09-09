@@ -34,7 +34,7 @@ import { Kbd } from "@/components/ui/Kbd";
 import { CURRENT_USER_ID } from "@/components/issues/detail/constants";
 import { openInviteDialog } from "@/components/members/InvitePeopleDialog";
 import { useStore, useSyncClient } from "@/lib/data/DataProvider";
-import { clearSession } from "@/lib/auth/session";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { formatKeys, useShortcut } from "@/lib/keyboard";
 import { showToast } from "@/lib/toast";
 import {
@@ -95,20 +95,22 @@ export const WorkspaceMenu = observer(function WorkspaceMenu({
   const client = useSyncClient();
   const router = useRouter();
   const { workspace } = useParams<{ workspace: string }>();
+  const { logout } = useAuth();
 
   /**
-   * Log out for real: drop the session marker /login wrote, close the sync
-   * client (delta stream + transaction queue timers) so nothing keeps running
-   * behind the login screen, then leave the workspace. Local data stays in
-   * IndexedDB — this is a sign-out, not a wipe; signing back in warm-starts.
-   *
-   * BACKEND SEAM (lib/auth/session.ts): POST /auth/logout, which the docs say
-   * signs out every session of the account, not just this browser.
+   * Log out for real: POST /auth/logout (revokes this session server-side —
+   * see docs/IMPLEMENTATION_PLAN.md Phase 3's decision: this revokes only the
+   * calling session; "sign out everywhere" is Settings -> Security's
+   * "Log out all devices"), close the sync client (delta stream + transaction
+   * queue timers) so nothing keeps running behind the login screen, then leave
+   * the workspace. Local data stays in IndexedDB — this is a sign-out, not a
+   * wipe; signing back in warm-starts.
    */
   const logOut = (): void => {
-    clearSession();
-    client.dispose();
-    router.push("/login");
+    void logout().finally(() => {
+      client.dispose();
+      router.push("/login");
+    });
   };
 
   // "O then W" (research §1). Registered globally so it also shows up in the

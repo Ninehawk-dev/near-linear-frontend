@@ -7,6 +7,7 @@ import { Splash } from "@/components/shell/Splash";
 import { Sprites } from "@/components/icons/Sprites";
 import { RouteAnnouncer } from "@/components/shell/RouteAnnouncer";
 import { ToastViewport } from "@/components/shell/ToastViewport";
+import { AuthProvider } from "@/lib/auth/AuthContext";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -78,23 +79,25 @@ export default function RootLayout({
         </Script>
       </head>
       <body>
-        <div id="root">
-          <Sprites />
-          {/* notification-sound slot */}
-          <audio aria-hidden="true" className="visually-hidden" />
-          {/* scrollbar-width probe */}
-          <ScrollbarProbe />
-          <a href="#skip-nav" className="skip-nav">
-            Skip to content
-          </a>
-          {children}
-          <ToastViewport />
-        </div>
-        <RouteAnnouncer />
-        <Splash />
-        <BootChoreography />
-        {/* portal mounts */}
-        <div id="portalRoot" style={{ display: "contents" }} />
+        <AuthProvider>
+          <div id="root">
+            <Sprites />
+            {/* notification-sound slot */}
+            <audio aria-hidden="true" className="visually-hidden" />
+            {/* scrollbar-width probe */}
+            <ScrollbarProbe />
+            <a href="#skip-nav" className="skip-nav">
+              Skip to content
+            </a>
+            {children}
+            <ToastViewport />
+          </div>
+          <RouteAnnouncer />
+          <Splash />
+          <BootChoreography />
+          {/* portal mounts */}
+          <div id="portalRoot" style={{ display: "contents" }} />
+        </AuthProvider>
       </body>
     </html>
   );

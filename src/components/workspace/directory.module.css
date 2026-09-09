@@ -176,6 +176,15 @@
   color: var(--color-orange);
 }
 
+/* Pending-approval row actions — unlike .menuSlot, always visible (an
+   approve/reject decision shouldn't be hidden behind hover discovery). */
+.approvalActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* trailing ⋯ slot — revealed on row hover (§6.1 hover idiom) */
 .menuSlot {
   flex: none;

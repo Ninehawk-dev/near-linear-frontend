@@ -17,7 +17,7 @@
  * keyboard focus onto it (§13 — the directory is the member profile view).
  */
 
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { useSearchParams } from "next/navigation";
 import { observer } from "mobx-react-lite";
 import { Icon } from "@/components/icons/Icon";
@@ -26,6 +26,8 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Menu, type MenuItem } from "@/components/ui/Menu";
 import { Header } from "@/components/shell/Header";
+import { adminApi, AdminApiError, type AdminMember } from "@/lib/admin/adminApi";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { useSyncClient } from "@/lib/data/DataProvider";
 import { CURRENT_USER_ID } from "@/lib/issues/viewPrefs";
 import { showToast } from "@/lib/toast";
@@ -56,7 +58,43 @@ function roleOf(user: UserData): WorkspaceRole {
 export const MembersView = observer(function MembersView(): JSX.Element {
   const client = useSyncClient();
   const store = client.store;
+  const { can } = useAuth();
   const [removing, setRemoving] = useState<UserData | null>(null);
+
+  // Phase 11, task 7 — pending workspace-membership approvals. Not a wire model (WorkspaceMembership
+  // is server-internal), so this is a plain REST fetch rather than a store read, and only fetched
+  // at all for someone who can actually act on it.
+  const canApprove = can("admin:users:manage");
+  const [pendingMembers, setPendingMembers] = useState<AdminMember[] | null>(null);
+
+  const reloadPending = useCallback(async () => {
+    if (!canApprove) return;
+    setPendingMembers(await adminApi.listPendingMembers("pending"));
+  }, [canApprove]);
+
+  useEffect(() => {
+    void reloadPending();
+  }, [reloadPending]);
+
+  const approve = async (member: AdminMember) => {
+    try {
+      await adminApi.approveMember(member.userId);
+      showToast(`Approved ${member.user?.displayName ?? member.userId}`);
+      await reloadPending();
+    } catch (err) {
+      showToast(err instanceof AdminApiError ? err.message : "Something went wrong.");
+    }
+  };
+
+  const reject = async (member: AdminMember) => {
+    try {
+      await adminApi.rejectMember(member.userId);
+      showToast(`Rejected ${member.user?.displayName ?? member.userId}`);
+      await reloadPending();
+    } catch (err) {
+      showToast(err instanceof AdminApiError ? err.message : "Something went wrong.");
+    }
+  };
 
   // `?member=<id>` — the row the command palette asked us to focus.
   const searchParams = useSearchParams();
@@ -157,6 +195,43 @@ export const MembersView = observer(function MembersView(): JSX.Element {
             can change: admins manage workspace settings, members work across
             the teams they join, guests only see the teams they are added to.
           </p>
+
+          {canApprove && pendingMembers !== null && pendingMembers.length > 0 ? (
+            <>
+              <div className={styles.sectionTitle}>
+                Pending approvals <span className={styles.count}>{pendingMembers.length}</span>
+              </div>
+              <div className={styles.table} role="table" aria-label="Pending approvals">
+                {pendingMembers.map((member) => (
+                  <div className={styles.row} key={member.userId} role="row">
+                    <span className={styles.cellMain} role="cell">
+                      <Avatar
+                        initials={member.user?.initials ?? "?"}
+                        color={member.user?.avatarColor ?? "#8a8f98"}
+                        size={24}
+                      />
+                      <span className={styles.stack}>
+                        <span className={styles.name}>{member.user?.displayName ?? member.userId}</span>
+                        <span className={styles.sub}>{member.user?.email ?? "Unknown email"}</span>
+                      </span>
+                    </span>
+                    <span className={styles.cellWide} role="cell">
+                      <span className={styles.chipPending}>Awaiting approval</span>
+                    </span>
+                    <span className={styles.cellDate} role="cell" />
+                    <span className={styles.approvalActions}>
+                      <Button variant="secondary" size={28} onClick={() => void approve(member)}>
+                        Approve
+                      </Button>
+                      <Button variant="ghost" size={28} onClick={() => void reject(member)}>
+                        Reject
+                      </Button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : null}
 
           <div className={styles.sectionTitle}>
             Members <span className={styles.count}>{members.length}</span>
