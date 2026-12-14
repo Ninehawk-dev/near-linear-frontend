@@ -99,6 +99,13 @@ export function getAuthSnapshot(): { userId: string; email: string } | null {
   return snapshot;
 }
 
+// Effective permission keys of the signed-in user (null = unknown: signed out / not loaded yet).
+let permissionsSnapshot: string[] | null = null;
+
+export function getPermissionsSnapshot(): readonly string[] | null {
+  return permissionsSnapshot;
+}
+
 // ---------------------------------------------------------------------------
 // Fetch layer: same-origin (next.config.ts proxies /auth/* to the backend),
 // so no `credentials` option is needed — same-origin is fetch's default.
@@ -213,6 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
       setMembershipStatus(nextMembershipStatus);
       setStatus("authenticated");
       snapshot = { userId: nextUser.id, email: nextUser.email };
+      permissionsSnapshot = nextPermissions;
       setCurrentUserId(nextUser.id);
       scheduleRenew();
     },
@@ -225,6 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
     setPermissions([]);
     setMembershipStatus(null);
     setStatus("unauthenticated");
+    permissionsSnapshot = null;
     clearRenewTimer();
     // Deliberately NOT clearing `snapshot`/CURRENT_USER_ID here — see
     // src/lib/issues/viewPrefs.ts: anything still reading it after sign-out is
