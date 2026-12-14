@@ -38,6 +38,7 @@ import { PriorityIcon, StatusIcon } from "@/components/icons/StatusIcon";
 import { useSyncClient } from "@/lib/data/DataProvider";
 import { KeyboardProvider, useScope, useShortcut } from "@/lib/keyboard";
 import { showToast } from "@/lib/toast";
+import { CURRENT_USER_ID } from "@/lib/issues/viewPrefs";
 import { openCreateTeamDialog } from "@/components/teams/CreateTeamDialog";
 import { AttachmentList, useAttachmentInput } from "./attachments";
 import type { SyncStore } from "@/lib/data/store";
@@ -146,9 +147,6 @@ function clearStoredDraft(): void {
 /* ================================================================
  * Shared bits
  * ================================================================ */
-
-/** Auth arrives in a later phase (§17); the seed session user creates issues. */
-const CURRENT_USER_ID: UUID = "u-yk";
 
 const PRIORITY_LABELS: Record<Priority, string> = {
   0: "No priority",

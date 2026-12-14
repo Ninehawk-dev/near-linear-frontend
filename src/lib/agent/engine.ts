@@ -27,6 +27,7 @@ import {
   readAgentPersonalization,
   type AgentPersonalization,
 } from "@/lib/agent/personalization";
+import { CURRENT_USER_ID } from "@/lib/issues/viewPrefs";
 import type {
   IssueData,
   MilestoneData,
@@ -127,9 +128,6 @@ async function streamText(
 /* ================================================================
  * Small shared helpers
  * ================================================================ */
-
-/** Auth lands in §17; the seed session user owns everything the agent does. */
-export const AGENT_USER_ID: UUID = "u-yk";
 
 const PRIORITY_LABELS: Record<Priority, string> = {
   0: "No priority",
@@ -277,7 +275,7 @@ function findState(
 function findUser(store: SyncStore, phrase: string): UUID | undefined {
   const needle = cleanPhrase(phrase).toLowerCase();
   if (needle === "") return undefined;
-  if (needle === "me" || needle === "myself") return AGENT_USER_ID;
+  if (needle === "me" || needle === "myself") return CURRENT_USER_ID;
   const user = store
     .all("User")
     .find(
@@ -392,7 +390,7 @@ export class LocalAgentAdapter implements AgentAdapter {
     const text = applyReplyStyle(raw.text, prefs, {
       workspace: input.context?.workspace,
       userName: prefs.useProfile
-        ? this.store.get("User", AGENT_USER_ID)?.displayName
+        ? this.store.get("User", CURRENT_USER_ID)?.displayName
         : undefined,
     });
 
@@ -481,7 +479,7 @@ export class LocalAgentAdapter implements AgentAdapter {
     }
 
     const priority = extractPriority(text) ?? 0;
-    const assigneeId = wantsSelfAssign(text) ? AGENT_USER_ID : undefined;
+    const assigneeId = wantsSelfAssign(text) ? CURRENT_USER_ID : undefined;
     const projectMatch = /\b(?:in|to|under)\s+(?:the\s+)?project\s+(.+)$/i.exec(text);
     const project =
       projectMatch !== null ? findProject(store, projectMatch[1]) : undefined;
@@ -502,10 +500,10 @@ export class LocalAgentAdapter implements AgentAdapter {
       stateId: state.id,
       priority,
       assigneeId,
-      creatorId: AGENT_USER_ID,
+      creatorId: CURRENT_USER_ID,
       labelIds: [],
       projectId: project?.id,
-      subscriberIds: [AGENT_USER_ID],
+      subscriberIds: [CURRENT_USER_ID],
       sortOrder,
       createdAt: now,
       updatedAt: now,
@@ -571,9 +569,9 @@ export class LocalAgentAdapter implements AgentAdapter {
 
     // assignee
     if (wantsSelfAssign(text)) {
-      if (issue.assigneeId !== AGENT_USER_ID) {
-        fields.assigneeId = AGENT_USER_ID;
-        const user = store.get("User", AGENT_USER_ID);
+      if (issue.assigneeId !== CURRENT_USER_ID) {
+        fields.assigneeId = CURRENT_USER_ID;
+        const user = store.get("User", CURRENT_USER_ID);
         changes.push(`assignee → **${user?.displayName ?? "you"}**`);
       }
     } else {
@@ -682,8 +680,8 @@ export class LocalAgentAdapter implements AgentAdapter {
       statusCategory: "backlog",
       health: "noUpdate",
       priority: extractPriority(text) ?? 0,
-      leadId: AGENT_USER_ID,
-      memberIds: [AGENT_USER_ID],
+      leadId: CURRENT_USER_ID,
+      memberIds: [CURRENT_USER_ID],
       teamIds: team ? [team.id] : [],
       sortOrder,
       createdAt: now,
@@ -844,7 +842,7 @@ export class LocalAgentAdapter implements AgentAdapter {
     const store = this.store;
     const mine = store
       .all("Issue")
-      .filter((i) => !i.archivedAt && i.assigneeId === AGENT_USER_ID)
+      .filter((i) => !i.archivedAt && i.assigneeId === CURRENT_USER_ID)
       .sort((a, b) => a.priority - b.priority || b.updatedAt.localeCompare(a.updatedAt));
     if (mine.length === 0) {
       return { text: "You have no issues assigned right now.", actions: [] };

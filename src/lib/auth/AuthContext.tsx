@@ -165,6 +165,19 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
   const [permissions, setPermissions] = useState<string[]>([]);
   const [membershipStatus, setMembershipStatus] = useState<MembershipStatus | null>(null);
   const renewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * Real bug found 2026-09-26: `me()` fires on every mount (including a fresh
+   * navigation to /login while an OLD, still-valid session cookie exists from a
+   * previous account). If a user then submits signup/login before that mount-time
+   * `me()` resolves, and `me()` happens to resolve LATER, its stale identity
+   * silently clobbered the just-completed signup's — the new account's session
+   * cookie was set correctly, but the UI kept showing the OLD account (repro:
+   * a fresh signup landed showing the seeded admin's email in the workspace
+   * menu). Every call below that can end in `applySignedIn`/`applySignedOut`
+   * claims a generation number and only applies its result if nothing newer
+   * has started since — the classic "stale response wins a race" fix.
+   */
+  const authGeneration = useRef(0);
 
   const clearRenewTimer = useCallback(() => {
     if (renewTimer.current !== null) {
@@ -218,12 +231,14 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
   }, [clearRenewTimer]);
 
   const me = useCallback(async () => {
+    const myGeneration = ++authGeneration.current;
     const res = await apiFetch("/auth/me");
+    const body = res.ok ? await parseJsonBody(res) : null;
+    if (authGeneration.current !== myGeneration) return; // superseded by a newer signup/login/logout
     if (!res.ok) {
       applySignedOut();
       return;
     }
-    const body = await parseJsonBody(res);
     applySignedIn(body.data.user, body.data.workspace, body.data.permissions, body.data.membershipStatus);
   }, [applySignedIn, applySignedOut]);
 
@@ -235,12 +250,14 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
 
   const signup = useCallback(
     async (email: string, password: string, name?: string) => {
+      const myGeneration = ++authGeneration.current;
       const res = await rawFetch("/auth/signup", {
         method: "POST",
         body: JSON.stringify({ email, password, name }),
       });
       const body = await parseJsonBody(res);
       await throwIfError(res, body);
+      if (authGeneration.current !== myGeneration) return;
       applySignedIn(body.data.user, body.data.workspace, body.data.permissions, body.data.membershipStatus);
     },
     [applySignedIn],
@@ -248,12 +265,14 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
 
   const login = useCallback(
     async (email: string, password: string) => {
+      const myGeneration = ++authGeneration.current;
       const res = await rawFetch("/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
       const body = await parseJsonBody(res);
       await throwIfError(res, body);
+      if (authGeneration.current !== myGeneration) return;
       applySignedIn(body.data.user, body.data.workspace, body.data.permissions, body.data.membershipStatus);
     },
     [applySignedIn],
@@ -261,39 +280,45 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
 
   const acceptInvite = useCallback(
     async (token: string, input: { name?: string; password?: string }) => {
+      const myGeneration = ++authGeneration.current;
       const res = await rawFetch(`/api/invites/${token}/accept`, {
         method: "POST",
         body: JSON.stringify(input),
       });
       const body = await parseJsonBody(res);
       await throwIfError(res, body);
+      if (authGeneration.current !== myGeneration) return;
       applySignedIn(body.data.user, body.data.workspace, body.data.permissions, body.data.membershipStatus);
     },
     [applySignedIn],
   );
 
   const logout = useCallback(async () => {
+    const myGeneration = ++authGeneration.current;
     try {
       await rawFetch("/auth/logout", { method: "POST" });
     } finally {
-      applySignedOut();
+      if (authGeneration.current === myGeneration) applySignedOut();
     }
   }, [applySignedOut]);
 
   const logoutAllDevices = useCallback(
     async (exceptCurrent = false) => {
+      const myGeneration = ++authGeneration.current;
       const res = await apiFetch(`/auth/logout-all?exceptCurrent=${exceptCurrent}`, {
         method: "POST",
       });
       const body = await parseJsonBody(res);
       await throwIfError(res, body);
-      if (!exceptCurrent) applySignedOut();
+      if (!exceptCurrent && authGeneration.current === myGeneration) applySignedOut();
     },
     [applySignedOut],
   );
 
   const refresh = useCallback(async () => {
+    const myGeneration = ++authGeneration.current;
     const ok = await ensureRefreshed();
+    if (authGeneration.current !== myGeneration) return ok;
     if (ok) scheduleRenew();
     else applySignedOut();
     return ok;
