@@ -20,6 +20,7 @@
  */
 
 import { makeAutoObservable, runInAction, toJS } from "mobx";
+import { showToast } from "@/lib/toast";
 import type {
   ModelName,
   MutationRequest,
@@ -232,6 +233,13 @@ export class TransactionQueue {
       }
       this.queue = this.queue.filter((t) => !batchIds.has(t.id));
     });
+
+    // The server said no (e.g. "Not authorized to create Project" for a role without
+    // project:manage). The optimistic change was just rolled back, so without this the user sees a
+    // success toast followed by a vanished/"not found" row and no explanation.
+    for (const message of new Set(Object.values(rejected))) {
+      showToast(`Couldn't save that change: ${message}`);
+    }
 
     // Acked and rejected alike leave the durable store.
     for (const t of batch) {
