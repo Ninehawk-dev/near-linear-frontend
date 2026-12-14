@@ -1,5 +1,9 @@
 /**
  * ⚠️ DEV-ONLY MOCK — NOT part of the shipped app. ⚠️
+ * ⚠️ ORPHANED (2026-09-26) — every route that reached this store
+ * (app/api/sync/*, app/api/integrations/inbound, app/api/mcp) now has its
+ * `mockDisabled()` gate hardcoded to always block, per request. This file is
+ * left fully intact; restore access by uncommenting those gates.
  *
  * The app runs with NO backend: SyncClient defaults to LocalTransport
  * (src/lib/data/transports/local.ts), which is a complete in-browser sync

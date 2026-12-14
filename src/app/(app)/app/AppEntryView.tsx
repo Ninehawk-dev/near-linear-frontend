@@ -21,7 +21,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { ProductMark } from "../login/glyphs";
 import { useAuth } from "@/lib/auth/AuthContext";
-import { demoRequested, provisionDemoWorkspace } from "@/lib/data/demo";
+// Demo flow disabled per request (2026-09-26) — commented out, not deleted.
+// import { demoRequested, provisionDemoWorkspace } from "@/lib/data/demo";
 import { readActiveWorkspace } from "@/lib/workspace/active";
 import styles from "./appentry.module.css";
 
@@ -31,10 +32,11 @@ export function AppEntryView() {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    // `?demo=1` deliberately bypasses real auth entirely — the standalone demo
-    // experience never touches the backend. Everything else waits for
-    // AuthContext's initial GET /auth/me to resolve before deciding.
-    const isDemo = demoRequested(window.location.search);
+    // `?demo=1` disabled per request (2026-09-26) — commented out, not deleted.
+    // Restore by uncommenting this line (and the import above) and the
+    // `if (isDemo)` branch below.
+    // const isDemo = demoRequested(window.location.search);
+    const isDemo = false;
     if (!isDemo && status === "loading") return;
     // A pending/rejected membership renders its own screen below rather than
     // redirecting anywhere — see the render branch.
@@ -45,11 +47,11 @@ export function AppEntryView() {
     let cancelled = false;
 
     const go = async (): Promise<void> => {
-      if (isDemo) {
-        const slug = await provisionDemoWorkspace();
-        if (!cancelled) router.replace(`/${slug}/agent`);
-        return;
-      }
+      // if (isDemo) {
+      //   const slug = await provisionDemoWorkspace();
+      //   if (!cancelled) router.replace(`/${slug}/agent`);
+      //   return;
+      // }
       if (status === "unauthenticated") {
         router.replace("/login");
         return;

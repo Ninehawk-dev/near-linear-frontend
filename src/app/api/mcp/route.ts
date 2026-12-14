@@ -59,14 +59,19 @@ const NO_STORE = { "Cache-Control": "no-store" } as const;
  * ================================================================ */
 
 /**
+ * ⚠️ DISABLED ENTIRELY (2026-09-26) — this mock route is turned off in every
+ * environment, not just production, per request. Commented out below rather
+ * than deleted: restore by uncommenting the original body and removing the
+ * hardcoded block.
+ *
  * Dev-only gate — mirrors src/app/api/sync/*: these routes have no auth of
  * their own and hold state in memory, so they must never answer in a
  * production deployment. Set ALLOW_SYNC_MOCK=1 to opt in deliberately.
  */
 function mockDisabled(): Response | null {
-  if (process.env.NODE_ENV !== "production" || process.env.ALLOW_SYNC_MOCK === "1") {
-    return null;
-  }
+  // if (process.env.NODE_ENV !== "production" || process.env.ALLOW_SYNC_MOCK === "1") {
+  //   return null;
+  // }
   return Response.json(
     {
       error:

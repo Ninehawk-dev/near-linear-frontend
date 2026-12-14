@@ -1,4 +1,10 @@
 /**
+ * ⚠️ `demoRequested`/`provisionDemoWorkspace`/`loadDemoDataInto` are ORPHANED
+ * (2026-09-26) — their call sites are commented out, not deleted, in
+ * app/(app)/app/AppEntryView.tsx and components/settings/WorkspaceDataSection.tsx.
+ * `resetWorkspace` below is UNAFFECTED and still fully wired up — it's a
+ * general local-cache-clear feature, not demo-fixture-specific.
+ *
  * Demo mode — the ONLY thing that puts §26 fixtures in a browser.
  *
  * First run no longer seeds anything (see src/lib/workspace/workspaces.ts): a

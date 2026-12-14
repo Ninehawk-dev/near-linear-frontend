@@ -3,6 +3,10 @@
 /**
  * Settings → Preferences → "Workspace data".
  *
+ * ⚠️ "Load demo data" DISABLED per request (2026-09-26) — commented out below,
+ * not deleted. "Reset workspace" is untouched and still fully functional (it
+ * is a general local-cache-clear feature, not demo-fixture-specific).
+ *
  * Two honest, local operations on the data this browser holds:
  *
  *   Load demo data   — merges the §26 fixture data set (10 projects, issues,
@@ -27,7 +31,8 @@ import {
   SettingsSection,
 } from "@/components/settings/SettingsPage";
 import { useSyncClient } from "@/lib/data/DataProvider";
-import { loadDemoDataInto, resetWorkspace } from "@/lib/data/demo";
+// import { loadDemoDataInto } from "@/lib/data/demo"; // disabled per request (2026-09-26)
+import { resetWorkspace } from "@/lib/data/demo";
 import { showToast } from "@/lib/toast";
 import styles from "@/components/workspace/directory.module.css";
 
@@ -42,15 +47,16 @@ export const WorkspaceDataSection = observer(function WorkspaceDataSection() {
   const issueCount = client.store.all("Issue").length;
   const projectCount = client.store.all("Project").length;
 
-  const confirmDemo = (): void => {
-    const created = loadDemoDataInto(client);
-    setPending(null);
-    showToast(
-      created === 0
-        ? "Demo data is already loaded"
-        : `Loaded demo data — ${created} rows`,
-    );
-  };
+  // Disabled per request (2026-09-26) — commented out, not deleted.
+  // const confirmDemo = (): void => {
+  //   const created = loadDemoDataInto(client);
+  //   setPending(null);
+  //   showToast(
+  //     created === 0
+  //       ? "Demo data is already loaded"
+  //       : `Loaded demo data — ${created} rows`,
+  //   );
+  // };
 
   const confirmReset = (): void => {
     setBusy(true);
@@ -71,6 +77,7 @@ export const WorkspaceDataSection = observer(function WorkspaceDataSection() {
     <>
       <SettingsSection id="workspace-data" title="Workspace data">
         <SettingsCard>
+          {/* "Load demo data" disabled per request (2026-09-26) — commented out, not deleted.
           <SettingsRow
             id="workspace-data-demo"
             label="Load demo data"
@@ -81,6 +88,7 @@ export const WorkspaceDataSection = observer(function WorkspaceDataSection() {
               </Button>
             }
           />
+          */}
           <SettingsRow
             id="workspace-data-reset"
             label="Reset workspace"
@@ -94,6 +102,7 @@ export const WorkspaceDataSection = observer(function WorkspaceDataSection() {
         </SettingsCard>
       </SettingsSection>
 
+      {/* "Load demo data" dialog disabled per request (2026-09-26) — commented out, not deleted.
       <Dialog
         open={pending === "demo"}
         onOpenChange={(open) => {
@@ -119,6 +128,7 @@ export const WorkspaceDataSection = observer(function WorkspaceDataSection() {
           </Button>
         </div>
       </Dialog>
+      */}
 
       <Dialog
         open={pending === "reset"}

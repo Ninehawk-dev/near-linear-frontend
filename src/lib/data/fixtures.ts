@@ -1,7 +1,14 @@
 /**
+ * ⚠️ ORPHANED (2026-09-26) — both call paths into this file are now disabled:
+ * `?demo=1` (app/(app)/app/AppEntryView.tsx) and Settings → Preferences →
+ * "Load demo data" (components/settings/WorkspaceDataSection.tsx) each have
+ * their real code commented out at the call site (not deleted). This file
+ * itself is left fully intact so those flows can be restored by uncommenting
+ * the call sites — nothing here needs to change to bring it back.
+ *
  * DEMO fixtures for the local-first engine (MASTER_PROMPT.md §26).
  *
- * ⚠️ NOT the first-run experience. A fresh browser now boots into an EMPTY
+ * NOT the first-run experience. A fresh browser now boots into an EMPTY
  * workspace it creates during onboarding (src/lib/workspace/workspaces.ts);
  * nothing in this file is seeded unless demo mode is asked for explicitly —
  * `?demo=1` on the way into the app, or Settings → Preferences → "Load demo

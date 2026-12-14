@@ -9,9 +9,9 @@ import { AuthApiError, useAuth } from "@/lib/auth/AuthContext";
 import {
   ArrowLeftGlyph,
   MailGlyph,
-  PasskeyGlyph,
+  // PasskeyGlyph, ShieldGlyph — unused now that the passkey/SAML buttons below are
+  // commented out (2026-09-26); not deleted, restore alongside those buttons.
   ProductMark,
-  ShieldGlyph,
 } from "./glyphs";
 import styles from "./login.module.css";
 
@@ -29,8 +29,12 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /* ================================================================
  * Identity-provider explainer (passkey / SAML — not implemented)
- * ================================================================ */
-
+ *
+ * ⚠️ DISABLED (2026-09-26) — the passkey/SAML buttons that used this are
+ * commented out below, per request ("comment out what's not working").
+ * Commented out, not deleted — restore by uncommenting this whole block plus
+ * the `provider` state, the two MethodButtons, and <ProviderDialog/> below.
+ *
 interface ProviderSeam {
   key: "passkey" | "saml";
   title: string;
@@ -101,6 +105,7 @@ function ProviderDialog({
     </Dialog>
   );
 }
+*/
 
 /* ================================================================
  * Privacy / Terms
@@ -165,7 +170,9 @@ export function LoginView() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [provider, setProvider] = useState<ProviderSeam | null>(null);
+  // Disabled per request (2026-09-26) — commented out, not deleted, alongside
+  // ProviderSeam/PROVIDER_SEAMS/ProviderDialog above and the two MethodButtons below.
+  // const [provider, setProvider] = useState<ProviderSeam | null>(null);
   const [legal, setLegal] = useState<"privacy" | "terms" | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
 
@@ -231,6 +238,9 @@ export function LoginView() {
                   setStage("auth");
                 }}
               />
+              {/* "Continue with passkey" / "Continue with SAML SSO" disabled per request
+                  (2026-09-26) — neither is implemented server-side (backend 501 stubs).
+                  Commented out, not deleted.
               <MethodButton
                 glyph={<PasskeyGlyph />}
                 label="Continue with passkey"
@@ -241,6 +251,7 @@ export function LoginView() {
                 label="Continue with SAML SSO"
                 onClick={() => setProvider(PROVIDER_SEAMS.saml)}
               />
+              */}
             </div>
           </>
         ) : null}
@@ -350,7 +361,7 @@ export function LoginView() {
         </button>
       </footer>
 
-      <ProviderDialog seam={provider} onClose={() => setProvider(null)} />
+      {/* <ProviderDialog seam={provider} onClose={() => setProvider(null)} /> — disabled, see above */}
       <LegalDialog page={legal} onClose={() => setLegal(null)} />
     </div>
   );

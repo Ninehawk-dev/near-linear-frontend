@@ -1,6 +1,11 @@
 /**
  * MCP tool layer — the workspace operations an AI client can perform.
  *
+ * ⚠️ ORPHANED (2026-09-26) — both consumers' `mockDisabled()` gates
+ * (app/api/mcp/route.ts and app/api/integrations/inbound/route.ts) are
+ * hardcoded to always block, per request. This file is left fully intact;
+ * restore access by uncommenting those gates.
+ *
  * ⚠️ WHAT THIS ACTUALLY TALKS TO — read before you believe a demo. ⚠️
  *
  * This app is LOCAL-FIRST. A normal user's data lives in THAT BROWSER's

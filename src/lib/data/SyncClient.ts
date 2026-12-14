@@ -25,7 +25,9 @@ import { Persistence } from "@/lib/data/persistence";
 import { TransactionQueue } from "@/lib/data/transactions";
 import type { SyncTransport, TransportStatus } from "@/lib/data/transport";
 import { HttpTransport } from "@/lib/data/transports/http";
-import { LocalTransport } from "@/lib/data/transports/local";
+// Mock/local data path disabled per request (2026-09-26) — commented out, not deleted, so it can
+// be restored by uncommenting this import and the branch in createTransport() below.
+// import { LocalTransport } from "@/lib/data/transports/local";
 import {
   SCHEMA_VERSION,
   type AnyModelData,
@@ -46,13 +48,20 @@ export type SyncClientStatus = "booting" | "ready" | "error";
 const META_SAVE_DEBOUNCE_MS = 400;
 
 /**
- * The transport seam. `local` (default) needs no server at all; `http` speaks
- * the documented REST/SSE contract (dev mock today, real backend later).
+ * The transport seam. `http` speaks the documented REST/SSE contract against
+ * the real backend.
+ *
+ * `local` (LocalTransport — a fully in-browser IndexedDB mock with zero
+ * server dependency) is DISABLED per request (2026-09-26): the app now always
+ * talks to a real backend. Commented out, not deleted — restore by
+ * uncommenting the `LocalTransport` import above and the branch below.
  */
 function createTransport(workspaceSlug: string): SyncTransport {
-  return process.env.NEXT_PUBLIC_SYNC_TRANSPORT === "http"
-    ? new HttpTransport()
-    : new LocalTransport({ workspaceSlug });
+  // return process.env.NEXT_PUBLIC_SYNC_TRANSPORT === "http"
+  //   ? new HttpTransport()
+  //   : new LocalTransport({ workspaceSlug });
+  void workspaceSlug; // unused now that LocalTransport (the only branch needing it) is disabled
+  return new HttpTransport();
 }
 
 // ---------- small helpers ----------

@@ -1,4 +1,8 @@
 /**
+ * ⚠️ ORPHANED (2026-09-26) — app/api/integrations/inbound/route.ts's
+ * `mockDisabled()` gate is hardcoded to always block, per request. This file
+ * is left fully intact; restore access by uncommenting that gate.
+ *
  * Server-side routing rules for the chat webhook.
  *
  * The BROWSER keeps its rules in localStorage under "integrations" (the

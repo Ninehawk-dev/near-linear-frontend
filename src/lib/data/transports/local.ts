@@ -1,9 +1,15 @@
 /**
- * LocalTransport — the DEFAULT SyncTransport (MASTER_PROMPT.md §19 with the
- * server half folded into the browser). It is a complete sync authority that
- * runs 100% client-side: no fetch, no WebSocket, no EventSource, no server of
- * any kind. The app boots, mutates, persists and syncs across tabs with the
- * network unplugged.
+ * ⚠️ DISABLED (2026-09-26) — no longer instantiated anywhere. SyncClient.ts's
+ * `createTransport()` always returns HttpTransport now; the branch that built
+ * a LocalTransport is commented out there, not deleted. This file is left
+ * fully intact (nothing below is commented out) so it can be wired back in by
+ * restoring that one branch — it is simply orphaned code today.
+ *
+ * LocalTransport — FORMERLY the DEFAULT SyncTransport (MASTER_PROMPT.md §19
+ * with the server half folded into the browser). It is a complete sync
+ * authority that runs 100% client-side: no fetch, no WebSocket, no
+ * EventSource, no server of any kind. The app boots, mutates, persists and
+ * syncs across tabs with the network unplugged.
  *
  *   bootstrap() — the rows this workspace's database holds. A brand-new
  *                 workspace bootstraps EMPTY: fixtures are opt-in demo data
