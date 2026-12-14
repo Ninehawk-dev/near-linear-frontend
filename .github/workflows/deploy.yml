@@ -2,12 +2,14 @@ name: Build and deploy (frontend)
 
 on:
   push:
-    branches: [main]
+    branches: [main, deployment]   # build + deploy
+  pull_request:
+    branches: [main, deployment]   # build/typecheck only - never deploys
   workflow_dispatch:
 
 concurrency:
-  group: deploy-frontend
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'deploy-frontend' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   id-token: write
@@ -48,17 +50,20 @@ jobs:
           tar -czf "$RUNNER_TEMP/frontend.tgz" -C .next/standalone .
 
       - uses: aws-actions/configure-aws-credentials@v4
+        if: github.event_name != 'pull_request'
         with:
           role-to-assume: ${{ env.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         run: |
           KEY="frontend/${GITHUB_SHA}.tgz"
           aws s3 cp "$RUNNER_TEMP/frontend.tgz" "s3://${ARTIFACT_BUCKET}/${KEY}" --only-show-errors
           echo "KEY=${KEY}" >> "$GITHUB_ENV"
 
       - name: Deploy on EC2 (SSM)
+        if: github.event_name != 'pull_request'
         run: |
           CMD_ID=$(aws ssm send-command \
             --document-name AWS-RunShellScript \

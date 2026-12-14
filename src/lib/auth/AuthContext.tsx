@@ -10,6 +10,7 @@
  * `useAuth()` (components) or `getAuthSnapshot()` (the rare non-component caller).
  */
 
+import "@/lib/polyfills"; // crypto.randomUUID fallback for plain-http deployments
 import {
   createContext,
   useCallback,
