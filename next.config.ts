@@ -19,6 +19,8 @@ import type { NextConfig } from "next";
 const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN ?? "http://localhost:4000";
 
 const nextConfig: NextConfig = {
+  // Self-contained server bundle (.next/standalone) so the deploy ships no full node_modules.
+  output: "standalone",
   async rewrites() {
     return {
       beforeFiles: [

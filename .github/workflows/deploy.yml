@@ -1,0 +1,81 @@
+name: Build and deploy (frontend)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-frontend
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  AWS_ROLE_ARN: arn:aws:iam::944296703232:role/nl-github-deploy
+  ARTIFACT_BUCKET: nl-deploy-artifacts-cd0c73783598
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        env:
+          NEXT_PUBLIC_SYNC_TRANSPORT: http
+          NEXT_PUBLIC_API_BASE_URL: ""
+          BACKEND_ORIGIN: http://127.0.0.1:4000
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+      - name: Package standalone server
+        run: |
+          cp -r .next/static .next/standalone/.next/static
+          [ -d public ] && cp -r public .next/standalone/public || true
+          tar -czf "$RUNNER_TEMP/frontend.tgz" -C .next/standalone .
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload artifact
+        run: |
+          KEY="frontend/${GITHUB_SHA}.tgz"
+          aws s3 cp "$RUNNER_TEMP/frontend.tgz" "s3://${ARTIFACT_BUCKET}/${KEY}" --only-show-errors
+          echo "KEY=${KEY}" >> "$GITHUB_ENV"
+
+      - name: Deploy on EC2 (SSM)
+        run: |
+          CMD_ID=$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --targets "Key=tag:Name,Values=near-linear" \
+            --parameters "commands=[\"/opt/near-linear/bin/deploy.sh frontend ${KEY} ${GITHUB_SHA}\"]" \
+            --timeout-seconds 600 \
+            --query Command.CommandId --output text)
+          echo "SSM command: $CMD_ID"
+          for i in $(seq 1 90); do
+            STATUS=$(aws ssm list-command-invocations --command-id "$CMD_ID" --query 'CommandInvocations[0].Status' --output text)
+            case "$STATUS" in
+              Success|Failed|Cancelled|TimedOut) break;;
+            esac
+            sleep 5
+          done
+          INSTANCE=$(aws ssm list-command-invocations --command-id "$CMD_ID" --query 'CommandInvocations[0].InstanceId' --output text)
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE" \
+            --query '[StandardOutputContent,StandardErrorContent]' --output text || true
+          echo "Final status: $STATUS"
+          [ "$STATUS" = "Success" ]
