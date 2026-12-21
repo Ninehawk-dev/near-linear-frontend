@@ -39,6 +39,8 @@ jobs:
         env:
           NEXT_PUBLIC_SYNC_TRANSPORT: http
           NEXT_PUBLIC_API_BASE_URL: ""
+          # Internal tool, same region: always load fresh from the server, not the browser cache.
+          NEXT_PUBLIC_SYNC_ALWAYS_FRESH: "true"
           BACKEND_ORIGIN: http://127.0.0.1:4000
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
